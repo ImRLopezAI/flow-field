@@ -1,0 +1,60 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: convex
+      POSTGRES_PASSWORD: convex
+      POSTGRES_DB: convex
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: pg_isready -U convex
+      interval: 3s
+      start_period: 5s
+
+  backend:
+    build:
+      context: ../convex-backend
+      dockerfile: ../flow-field/Dockerfile.backend
+    stop_grace_period: 10s
+    stop_signal: SIGINT
+    ports:
+      - "3210:3210"
+      - "3211:3211"
+    volumes:
+      - data:/convex/data
+    environment:
+      - POSTGRES_URL=postgresql://convex:convex@postgres:5432
+      - DO_NOT_REQUIRE_SSL=1
+      - DISABLE_BEACON=true
+      - CONVEX_CLOUD_ORIGIN=http://127.0.0.1:3210
+      - CONVEX_SITE_ORIGIN=http://127.0.0.1:3211
+      - RUST_LOG=info
+      - RUST_BACKTRACE=1
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: curl -f http://localhost:3210/version
+      interval: 5s
+      start_period: 60s
+
+  dashboard:
+    build:
+      context: ../convex-backend
+      dockerfile: self-hosted/docker-build/Dockerfile.dashboard
+    stop_grace_period: 10s
+    stop_signal: SIGINT
+    ports:
+      - "6791:6791"
+    environment:
+      - NEXT_PUBLIC_DEPLOYMENT_URL=http://127.0.0.1:3210
+    depends_on:
+      backend:
+        condition: service_healthy
+
+volumes:
+  pgdata:
+  data:
